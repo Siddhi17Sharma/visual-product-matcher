@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Visual Product Matcher</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="container">
+        <h1>Visual Product Matcher</h1>
+        <div class="upload-section">
+            <input type="file" id="image-upload" accept="image/*">
+            <input type="text" id="image-url" placeholder="or enter image URL">
+            <button id="search-btn">Search for Similar Products</button>
+        </div>
+        <div id="image-preview-container">
+            <h3>Uploaded Image</h3>
+            <img id="image-preview" src="#" alt="Image Preview" style="display:none;">
+        </div>
+        <div id="results-section">
+            <h3>Similar Products</h3>
+            <div id="loading-state" class="hidden">Loading...</div>
+            <div id="results-list">
+                </div>
+        </div>
+    </div>
+    <script src="script.js"></script>
+</body>
+</html>

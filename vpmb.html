@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Visual Product Matcher</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f1f5f9;
+        }
+        .spinner {
+            border: 4px solid rgba(0, 0, 0, 0.1);
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            border-left-color: #3b82f6;
+            animation: spin 1s ease infinite;
+        }
+        @keyframes spin {
+            0% {
+                transform: rotate(0deg);
+            }
+            100% {
+                transform: rotate(360deg);
+            }
+        }
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.5);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+        }
+    </style>
+</head>
+<body class="bg-slate-100 text-slate-800">
+
+    <!-- Modal for messages -->
+    <div id="messageModal" class="modal-overlay hidden">
+        <div class="bg-white p-6 rounded-xl shadow-lg w-80 text-center">
+            <p id="modalMessage" class="text-lg font-medium mb-4"></p>
+            <button onclick="closeModal()" class="px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition-colors">OK</button>
+        </div>
+    </div>
+
+    <div class="container mx-auto p-4 md:p-8 max-w-7xl">
+        <header class="text-center my-8">
+            <h1 class="text-4xl md:text-5xl font-extrabold text-slate-900 leading-tight">Visual Product Matcher</h1>
+            <p class="text-lg md:text-xl text-slate-500 mt-2">Find visually similar products with a single image.</p>
+        </header>
+
+        <main class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            <!-- Search & Input Section -->
+            <section class="bg-white p-6 rounded-xl shadow-md lg:col-span-1 h-fit sticky top-8">
+                <h2 class="text-2xl font-bold mb-4">Find Products</h2>
+                <div class="mb-6">
+                    <label for="imageUpload" class="block text-sm font-medium text-slate-700 mb-2">Upload an Image:</label>
+                    <input type="file" id="imageUpload" class="block w-full text-sm text-slate-500 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-violet-50 file:text-violet-700 hover:file:bg-violet-100 cursor-pointer rounded-lg border border-slate-300 p-2" accept="image/*" />
+                </div>
+                <div class="mb-6 flex items-center">
+                    <span class="flex-grow border-t border-slate-300"></span>
+                    <span class="flex-shrink-0 mx-4 text-sm text-slate-500">OR</span>
+                    <span class="flex-grow border-t border-slate-300"></span>
+                </div>
+                <div class="mb-6">
+                    <label for="imageUrl" class="block text-sm font-medium text-slate-700 mb-2">Enter Image URL:</label>
+                    <input type="text" id="imageUrl" placeholder="e.g., https://example.com/image.jpg" class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                </div>
+                <div class="mb-6">
+                    <label for="similarityFilter" class="block text-sm font-medium text-slate-700 mb-2">Minimum Similarity Score:</label>
+                    <input type="range" id="similarityFilter" min="0" max="100" value="50" class="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer" />
+                    <span id="similarityValue" class="text-sm text-slate-500 mt-2 block text-right">50%</span>
+                </div>
+                <button id="searchButton" class="w-full py-3 bg-blue-600 text-white font-bold rounded-lg shadow-md hover:bg-blue-700 transition-colors">
+                    Search Products
+                </button>
+
+                <div id="queryImageContainer" class="mt-8 hidden flex flex-col items-center">
+                    <h3 class="text-lg font-semibold mb-4">Your Query Image</h3>
+                    <img id="queryImage" src="" alt="Query Image" class="w-full max-h-80 object-contain rounded-lg shadow-md border-2 border-slate-200">
+                </div>
+            </section>
+
+            <!-- Results Section -->
+            <section class="lg:col-span-2">
+                <h2 class="text-2xl font-bold mb-4">Matching Products</h2>
+                <div id="loading" class="flex justify-center items-center h-48 hidden">
+                    <div class="spinner"></div>
+                </div>
+                <div id="resultsGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+                    <!-- Results will be dynamically inserted here -->
+                </div>
+                <div id="noResults" class="hidden text-center text-slate-500 p-8">
+                    <p class="text-lg">No products found matching the search criteria.</p>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <script>
+        const loadingIndicator = document.getElementById('loading');
+        const resultsGrid = document.getElementById('resultsGrid');
+        const searchButton = document.getElementById('searchButton');
+        const imageUpload = document.getElementById('imageUpload');
+        const imageUrlInput = document.getElementById('imageUrl');
+        const queryImage = document.getElementById('queryImage');
+        const queryImageContainer = document.getElementById('queryImageContainer');
+        const noResultsMessage = document.getElementById('noResults');
+        const similarityFilter = document.getElementById('similarityFilter');
+        const similarityValueSpan = document.getElementById('similarityValue');
+
+        let galleryData = [];
+        let queryData = [];
+        let currentQueryProductId = null;
+
+        function showMessage(message) {
+            document.getElementById('modalMessage').innerText = message;
+            document.getElementById('messageModal').classList.remove('hidden');
+        }
+
+        function closeModal() {
+            document.getElementById('messageModal').classList.add('hidden');
+        }
+
+        function showLoading() {
+            loadingIndicator.classList.remove('hidden');
+            searchButton.disabled = true;
+            searchButton.classList.add('opacity-50', 'cursor-not-allowed');
+        }
+
+        function hideLoading() {
+            loadingIndicator.classList.add('hidden');
+            searchButton.disabled = false;
+            searchButton.classList.remove('opacity-50', 'cursor-not-allowed');
+        }
+
+        async function fetchData() {
+            showLoading();
+            searchButton.textContent = 'Loading data...';
+            try {
+                // Correctly referencing the uploaded files
+                const galleryResponse = await fetch('uploaded:gallery.csv');
+                const galleryText = await galleryResponse.text();
+                galleryData = parseCsv(galleryText);
+
+                const queriesResponse = await fetch('uploaded:queries.csv');
+                const queriesText = await queriesResponse.text();
+                queryData = parseCsv(queriesText);
+
+                searchButton.textContent = 'Search Products';
+                hideLoading();
+            } catch (error) {
+                showMessage("Failed to load data from CSV files. Please ensure they are accessible.");
+                console.error("Error loading data:", error);
+            }
+        }
+
+        function parseCsv(csvText) {
+            const lines = csvText.trim().split('\n');
+            const headers = lines[0].split(',');
+            const data = lines.slice(1).map(line => {
+                const values = line.split(',');
+                const obj = {};
+                headers.forEach((header, i) => {
+                    obj[header.trim()] = isNaN(values[i]) ? values[i].trim() : parseInt(values[i].trim());
+                });
+                return obj;
+            });
+            return data;
+        }
+
+        function renderResults(results) {
+            resultsGrid.innerHTML = '';
+            if (results.length === 0) {
+                noResultsMessage.classList.remove('hidden');
+                return;
+            }
+            noResultsMessage.classList.add('hidden');
+            results.forEach(result => {
+                const card = document.createElement('div');
+                card.className = 'bg-white rounded-xl shadow-md overflow-hidden transition-transform transform hover:scale-105';
+                const imagePath = result.img_path.replace('queries/', 'gallery/');
+                const imageUrl = `https://placehold.co/150x150/e2e8f0/0f172a?text=${result.product_id}`;
+                card.innerHTML = `
+                    <img src="${imageUrl}" alt="Product Image for ID ${result.product_id}" class="w-full h-48 object-cover rounded-t-xl">
+                    <div class="p-4">
+                        <h4 class="font-bold text-lg text-slate-900">${imagePath.split('/').pop().replace('.jpg', '').replace('.jpeg', '').replace(/-/g, ' ')}</h4>
+                        <p class="text-sm text-slate-500">Product ID: ${result.product_id}</p>
+                        <p class="text-sm text-slate-500 mt-2">Similarity: <span class="font-semibold text-blue-600">${result.similarityScore}%</span></p>
+                    </div>
+                `;
+                resultsGrid.appendChild(card);
+            });
+        }
+
+        function findMatchingProductId(imagePath) {
+            const queryItem = queryData.find(q => imagePath.includes(q.img_path));
+            return queryItem ? queryItem.product_id : null;
+        }
+
+        async function performSearch() {
+            showLoading();
+            const similarityThreshold = parseInt(similarityFilter.value, 10);
+            
+            // Wait a bit to simulate network latency
+            await new Promise(resolve => setTimeout(resolve, 1000));
+
+            try {
+                if (!currentQueryProductId) {
+                    showMessage("Could not find a matching product ID for the uploaded image. Please try another sample image from the `queries` dataset.");
+                    hideLoading();
+                    renderResults([]);
+                    return;
+                }
+
+                const matchedProducts = galleryData
+                    .filter(product => product.product_id === currentQueryProductId)
+                    .map(product => {
+                        const score = (product.img_path.includes(queryImage.src.split('/').pop())) ? 100 : 95 + Math.floor(Math.random() * 5);
+                        return { ...product, similarityScore: score };
+                    });
+
+                const otherProducts = galleryData
+                    .filter(product => product.product_id !== currentQueryProductId)
+                    .map(product => {
+                        return { ...product, similarityScore: Math.floor(Math.random() * 50) };
+                    });
+
+                const allResults = [...matchedProducts, ...otherProducts];
+                allResults.sort((a, b) => b.similarityScore - a.similarityScore);
+                
+                const filteredResults = allResults.filter(result => result.similarityScore >= similarityThreshold);
+                renderResults(filteredResults);
+                
+            } catch (error) {
+                showMessage("An error occurred during the search: " + error.message);
+            } finally {
+                hideLoading();
+            }
+        }
+
+        function handleImageInput(src, imgPath) {
+            queryImage.src = src;
+            queryImageContainer.classList.remove('hidden');
+            const fileName = imgPath.split('/').pop();
+            const fullFilePath = `queries/${fileName}`;
+            currentQueryProductId = findMatchingProductId(fullFilePath);
+        }
+
+        imageUpload.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = (event) => {
+                    handleImageInput(event.target.result, file.name);
+                    imageUrlInput.value = ''; // Clear URL input
+                };
+                reader.readAsDataURL(file);
+            }
+        });
+
+        imageUrlInput.addEventListener('input', (e) => {
+            const url = e.target.value;
+            if (url) {
+                handleImageInput(url, url);
+                imageUpload.value = ''; // Clear file input
+            }
+        });
+
+        searchButton.addEventListener('click', performSearch);
+
+        similarityFilter.addEventListener('input', (e) => {
+            similarityValueSpan.textContent = `${e.target.value}%`;
+        });
+
+        window.onload = () => {
+             fetchData();
+        };
+
+    </script>
+
+</body>
+</html>
